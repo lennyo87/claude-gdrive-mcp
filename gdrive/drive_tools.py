@@ -1991,12 +1991,13 @@ async def update_drive_file(
     remove_parents: Optional[str] = None,  # Comma-separated folder IDs to remove
     # File status
     starred: Optional[bool] = None,
-    trashed: Optional[bool] = None,
     # Custom properties
     properties: Optional[dict] = None,  # User-visible custom properties
 ) -> str:
     """
-    Updates metadata and properties of a Google Drive file.
+    Updates metadata and properties of a Google Drive file: rename, describe,
+    star, or move between folders. To move a file to the trash or restore it,
+    use trash_drive_file.
 
     Args:
         user_google_email (str): The user's Google email address. Required.
@@ -2007,7 +2008,6 @@ async def update_drive_file(
         add_parents (Optional[str]): Comma-separated folder IDs to add as parents.
         remove_parents (Optional[str]): Comma-separated folder IDs to remove from parents.
         starred (Optional[bool]): Whether to star/unstar the file.
-        trashed (Optional[bool]): Whether to move file to/from trash.
         properties (Optional[dict]): Custom key-value properties for the file.
 
     Returns:
@@ -2036,8 +2036,6 @@ async def update_drive_file(
         update_body["mimeType"] = mime_type
     if starred is not None:
         update_body["starred"] = starred
-    if trashed is not None:
-        update_body["trashed"] = trashed
     if properties is not None:
         update_body["properties"] = properties
 
@@ -2108,10 +2106,6 @@ async def update_drive_file(
     if starred is not None and starred != current_starred:
         star_status = "starred" if starred else "unstarred"
         changes.append(f"   • File {star_status}")
-    current_trashed = current_file.get("trashed")
-    if trashed is not None and trashed != current_trashed:
-        trash_status = "moved to trash" if trashed else "restored from trash"
-        changes.append(f"   • File {trash_status}")
     if properties:
         changes.append(f"   • Updated custom properties: {properties}")
 
@@ -2126,6 +2120,75 @@ async def update_drive_file(
     output_parts.append(f"View file: {updated_file.get('webViewLink', '#')}")
 
     return "\n".join(output_parts)
+
+
+@server.tool(
+    title="Trash Drive File",
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+@handle_http_errors("trash_drive_file", is_read_only=False, service_type="drive")
+@require_google_service("drive", "drive_file")
+async def trash_drive_file(
+    service,
+    user_google_email: str,
+    file_id: str,
+    restore: bool = False,
+) -> str:
+    """
+    Moves a Google Drive file or folder to the trash, or restores it from the trash.
+
+    Items in the trash can be restored until Google empties the trash (after
+    30 days). This tool never deletes anything permanently. A shortcut is
+    trashed itself, not the file it points to.
+
+    Args:
+        user_google_email (str): The user's Google email address. Required.
+        file_id (str): The ID of the file or folder. Required.
+        restore (bool): False (default) moves the item to the trash; True restores it.
+
+    Returns:
+        str: Confirmation with the item's name, ID and new trash state.
+    """
+    target_state = not restore
+    action = "restore" if restore else "trash"
+    logger.info(
+        f"[trash_drive_file] {action} file {file_id} for {user_google_email}"
+    )
+
+    current = await asyncio.to_thread(
+        service.files()
+        .get(fileId=file_id, fields="id, name, trashed", supportsAllDrives=True)
+        .execute
+    )
+    name = current.get("name", file_id)
+
+    if bool(current.get("trashed")) == target_state:
+        state = "already in the trash" if target_state else "not in the trash"
+        return f"No change: '{name}' (ID: {file_id}) is {state}."
+
+    updated = await asyncio.to_thread(
+        service.files()
+        .update(
+            fileId=file_id,
+            body={"trashed": target_state},
+            fields="id, name, trashed, webViewLink",
+            supportsAllDrives=True,
+        )
+        .execute
+    )
+
+    verb = "Moved to trash" if target_state else "Restored from trash"
+    lines = [f"✅ {verb}: {updated.get('name', name)}", f"   File ID: {file_id}"]
+    if target_state:
+        lines.append("   It can be restored with trash_drive_file(restore=True).")
+    else:
+        lines.append(f"   View file: {updated.get('webViewLink', '#')}")
+    return "\n".join(lines)
 
 
 @server.tool(

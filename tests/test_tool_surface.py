@@ -18,6 +18,7 @@ EXPECTED_DRIVE_TOOLS = {
     "import_to_google_doc",
     "copy_drive_file",
     "update_drive_file",
+    "trash_drive_file",
     "get_drive_shareable_link",
     "get_drive_file_permissions",
     "check_drive_file_public_access",
@@ -77,9 +78,19 @@ def test_update_drive_file_has_no_sharing_parameters():
     params = inspect.signature(gdrive.drive_tools.update_drive_file).parameters
     assert "writers_can_share" not in params
     assert "copy_requires_writer_permission" not in params
-    # rename, move and trash stay available
-    for p in ("name", "add_parents", "remove_parents", "trashed"):
+    # rename and move stay; trash has its own tool
+    for p in ("name", "add_parents", "remove_parents"):
         assert p in params
+    assert "trashed" not in params
+
+
+def test_trash_tool_signature():
+    import inspect
+
+    params = inspect.signature(gdrive.drive_tools.trash_drive_file).parameters
+    assert "file_id" in params and "restore" in params
+    assert not ({"trashed", "delete", "permanent"} & set(params))
+    assert params["restore"].default is False
 
 
 def test_scopes_are_drive_only():
