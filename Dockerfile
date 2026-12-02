@@ -13,7 +13,8 @@ RUN pip install --no-cache-dir uv
 COPY . .
 
 # Install Python dependencies using uv sync
-RUN uv sync --frozen --no-dev --extra disk
+# gcs: OAuth proxy storage in Google Cloud Storage (Cloud Run)
+RUN uv sync --frozen --no-dev --extra disk --extra gcs
 
 # Create non-root user for security
 RUN useradd --create-home --shell /bin/bash app \
@@ -32,7 +33,7 @@ EXPOSE 8000
 ARG PORT
 EXPOSE ${PORT:-8000}
 
-# Health check
+# Health check (Docker/Railway; Cloud Run ignores HEALTHCHECK and uses its own probes)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD sh -c 'curl -f http://localhost:${PORT:-8000}/health || exit 1'
 

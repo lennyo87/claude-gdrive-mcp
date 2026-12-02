@@ -5,6 +5,7 @@ Authentication middleware to populate context state with user information
 import logging
 import time
 
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.dependencies import get_http_headers
@@ -334,12 +335,34 @@ class AuthInfoMiddleware(Middleware):
                 f"Context state after auth: authenticated_user_email={auth_email}"
             )
 
+    async def _enforce_account_allowlist(self, context: MiddlewareContext):
+        """Reject the request if the resolved Google account is not allowed.
+
+        Runs after authentication so it covers every way a user can be
+        resolved (OAuth token, stdio session, MCP session binding).
+        """
+        from auth.account_allowlist import (
+            AccountNotAllowedError,
+            is_account_allowed,
+            is_allowlist_enabled,
+        )
+
+        if not is_allowlist_enabled() or not context.fastmcp_context:
+            return
+        email = await context.fastmcp_context.get_state("authenticated_user_email")
+        # No resolved user yet (e.g. stdio before start_google_auth): nothing
+        # to check here; the OAuth layers and the credential lookup handle it.
+        if email and not is_account_allowed(email):
+            logger.warning("Tool call rejected for Google account %r", email)
+            raise ToolError(str(AccountNotAllowedError(email)))
+
     async def on_call_tool(self, context: MiddlewareContext, call_next):
         """Extract auth info from token and set in context state"""
         logger.debug("Processing tool call authentication")
 
         try:
             await self._process_request_for_auth(context)
+            await self._enforce_account_allowlist(context)
 
             logger.debug("Passing to next handler")
             result = await call_next(context)
@@ -362,6 +385,7 @@ class AuthInfoMiddleware(Middleware):
 
         try:
             await self._process_request_for_auth(context)
+            await self._enforce_account_allowlist(context)
 
             logger.debug("Passing prompt to next handler")
             result = await call_next(context)
