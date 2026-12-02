@@ -14,7 +14,7 @@ Alle Befehle laufen in einer Shell mit installierter und angemeldeter `gcloud` C
 ```bash
 export PROJECT_ID="mein-projekt"            # eigenes Google-Cloud-Projekt
 export REGION="europe-west3"                # Frankfurt
-export SERVICE="gdrive-mcp"
+export SERVICE="zentrale-drive"
 export BUCKET="${PROJECT_ID}-gdrive-mcp-oauth"
 export SA="gdrive-mcp-sa"
 export ALLOWED_ACCOUNT="you@gmail.com"
@@ -111,7 +111,7 @@ gcloud run deploy "$SERVICE" --source . --region "$REGION" \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 1 \
   --cpu-boost --memory 1Gi --timeout 300 \
-  --set-env-vars "^@^WORKSPACE_MCP_TRANSPORT=streamable-http@MCP_ENABLE_OAUTH21=true@WORKSPACE_MCP_STATELESS_MODE=true@WORKSPACE_EXTERNAL_URL=${SERVICE_URL}@GOOGLE_OAUTH_REDIRECT_URI=${SERVICE_URL}/oauth2callback@GOOGLE_OAUTH_CLIENT_ID=${CLIENT_ID}@WORKSPACE_MCP_ALLOWED_GOOGLE_ACCOUNTS=${ALLOWED_ACCOUNT}@WORKSPACE_MCP_ALLOWED_CLIENT_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback@WORKSPACE_MCP_OAUTH_PROXY_STORAGE_BACKEND=gcs@WORKSPACE_MCP_OAUTH_PROXY_GCS_BUCKET=${BUCKET}" \
+  --set-env-vars "^;^WORKSPACE_MCP_TRANSPORT=streamable-http;MCP_ENABLE_OAUTH21=true;WORKSPACE_MCP_STATELESS_MODE=true;WORKSPACE_EXTERNAL_URL=${SERVICE_URL};GOOGLE_OAUTH_REDIRECT_URI=${SERVICE_URL}/oauth2callback;GOOGLE_OAUTH_CLIENT_ID=${CLIENT_ID};WORKSPACE_MCP_ALLOWED_GOOGLE_ACCOUNTS=${ALLOWED_ACCOUNT};WORKSPACE_MCP_ALLOWED_CLIENT_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback;WORKSPACE_MCP_OAUTH_PROXY_STORAGE_BACKEND=gcs;WORKSPACE_MCP_OAUTH_PROXY_GCS_BUCKET=${BUCKET}" \
   --set-secrets "GOOGLE_OAUTH_CLIENT_SECRET=gdrive-mcp-client-secret:latest,FASTMCP_SERVER_AUTH_GOOGLE_JWT_SIGNING_KEY=gdrive-mcp-jwt-signing-key:latest"
 ```
 
@@ -120,7 +120,7 @@ Was die einzelnen Angaben bewirken:
 - **`--allow-unauthenticated`:** Nötig, weil claude.ai den Dienst von Anthropics Servern aus aufruft. Die eigentliche Zugangskontrolle macht der Server selbst mit OAuth und der Kontenliste.
 - **`--min-instances 0`:** Im Leerlauf läuft keine Instanz. Der erste Aufruf nach einer Pause dauert dafür ein paar Sekunden länger (Kaltstart).
 - **`--max-instances 1`:** Begrenzt Kosten und Missbrauch. Mehr als eine Instanz braucht ein Einzelnutzer nicht.
-- **`^@^`:** Setzt `@` als Trennzeichen für die Variablen, damit Kommas in den Werten möglich sind, z. B. für mehrere Konten.
+- **`^;^`:** Setzt `;` als Trennzeichen für die Variablen, damit Kommas in den Werten möglich sind, z. B. für mehrere Konten. Nicht `@` verwenden: Das kollidiert mit dem `@` in der E-Mail-Adresse (Fehler „Bad syntax for dict arg“).
 
 ## 8. Prüfen
 
@@ -153,7 +153,17 @@ gcloud run services logs read "$SERVICE" --region "$REGION" --limit 50
 
 ## Später
 
-- **Code aktualisieren:** Schritt 7 erneut ausführen. Secrets und Bucket bleiben erhalten, die Verbindung in claude.ai auch.
+- **Code aktualisieren:** Neuen Stand holen und neu bauen; mehr ist nicht nötig:
+
+  ```bash
+  git pull
+  ```
+
+  ```bash
+  gcloud run deploy zentrale-drive --source . --region europe-west3
+  ```
+
+  Umgebungsvariablen, Secrets, Dienstkonto und Instanz-Einstellungen bleiben dabei erhalten, ebenso der Bucket und die Verbindung in claude.ai. Den langen Befehl aus Schritt 7 brauchst du nur beim ersten Deployment.
 - **Konto ändern:**
 
   ```bash

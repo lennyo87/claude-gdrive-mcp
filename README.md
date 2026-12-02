@@ -30,11 +30,12 @@ The connector URL to paste into claude.ai is `https://<your-domain>/mcp`. The `/
 | `create_resumable_upload_session` | Return an upload URL so large files go straight to Google instead of through Claude |
 | `import_to_google_doc` | Import Markdown, DOCX, TXT, HTML, RTF, or ODT and convert to a native Doc |
 | `copy_drive_file` | Copy a file |
-| `update_drive_file` | Rename, describe, star, move between folders, move to trash or restore from trash (metadata only) |
+| `update_drive_file` | Rename, describe, star, or move between folders (metadata only) |
+| `trash_drive_file` | Move a file or folder to the trash, or restore it with `restore=True` |
 | `get_drive_shareable_link` | Show a file's link and current permissions (read-only, changes nothing) |
 | `get_drive_file_permissions`, `check_drive_file_public_access` | Inspect who has access (read-only) |
 
-Removed on purpose: `manage_drive_access`, `set_drive_file_permissions`, the sharing flags of `update_drive_file`, and all `docs_*`, `spreadsheets_*` and `presentations_*` tools. There is no tool that calls `files.delete` or `emptyTrash`.
+Removed on purpose: `manage_drive_access`, `set_drive_file_permissions`, the sharing and trash flags of `update_drive_file` (trash has its own tool so it can be allowed separately in claude.ai), and all `docs_*`, `spreadsheets_*` and `presentations_*` tools. There is no tool that calls `files.delete` or `emptyTrash`.
 
 ## Security model
 
