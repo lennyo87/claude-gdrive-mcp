@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "custom-gdrive-mcp"
 version = "0.1.0"
-description = "Slimmed Google Drive MCP server (fork of taylorwilsdon/google_workspace_mcp) with a Claude.ai-compatible tool surface (search_files, list_recent_files, get_file_metadata, read_file_content, download_file_content, create_file) and a mime-aware create_file that handles binary uploads correctly."
+description = "Drive-only MCP server with a Google account allowlist and no sharing tools (fork of taylorwilsdon/google_workspace_mcp)."
 readme = "README.md"
 keywords = ["mcp", "google-drive", "drive", "model-context-protocol"]
 license = "MIT"

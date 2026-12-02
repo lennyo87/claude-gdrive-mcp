@@ -226,8 +226,15 @@ def configure_server_for_http():
 
     if oauth21_enabled:
         if not config.is_configured():
-            logger.warning("OAuth 2.1 enabled but OAuth credentials not configured")
-            return
+            # Fail closed: without a provider the HTTP endpoint would run
+            # without protocol-level authentication.
+            raise RuntimeError(
+                "OAuth 2.1 is enabled but GOOGLE_OAUTH_CLIENT_ID is not set."
+            )
+
+        from auth.account_allowlist import require_allowlist_for_http
+
+        require_allowlist_for_http()
 
         def validate_and_derive_jwt_key(
             jwt_signing_key_override: str | None, client_secret: str | None
@@ -274,11 +281,52 @@ def configure_server_for_http():
             )
             valkey_host = os.getenv("WORKSPACE_MCP_OAUTH_PROXY_VALKEY_HOST", "").strip()
 
-            # Determine storage backend: valkey, disk, memory (default)
-            use_valkey = storage_backend == "valkey" or bool(valkey_host)
+            # Determine storage backend: gcs, valkey, disk, memory (default)
+            use_gcs = storage_backend == "gcs"
+            use_valkey = not use_gcs and (storage_backend == "valkey" or bool(valkey_host))
             use_disk = storage_backend == "disk"
 
-            if use_valkey:
+            if use_gcs:
+                # No silent fallback: on Cloud Run a fallback to memory would
+                # lose every sign-in on the next cold start.
+                from core.gcs_store import GCSStore
+
+                gcs_bucket = os.getenv(
+                    "WORKSPACE_MCP_OAUTH_PROXY_GCS_BUCKET", ""
+                ).strip()
+                if not gcs_bucket:
+                    raise RuntimeError(
+                        "WORKSPACE_MCP_OAUTH_PROXY_STORAGE_BACKEND=gcs requires "
+                        "WORKSPACE_MCP_OAUTH_PROXY_GCS_BUCKET."
+                    )
+                gcs_prefix = os.getenv(
+                    "WORKSPACE_MCP_OAUTH_PROXY_GCS_PREFIX", "oauth-proxy/"
+                ).strip()
+                if not jwt_signing_key_override:
+                    logger.warning(
+                        "OAuth 2.1: FASTMCP_SERVER_AUTH_GOOGLE_JWT_SIGNING_KEY is not set; "
+                        "the signing and storage keys are derived from the client secret. "
+                        "Set a fixed key (Secret Manager) so rotating the client secret "
+                        "does not invalidate stored sign-ins."
+                    )
+                jwt_signing_key = validate_and_derive_jwt_key(
+                    jwt_signing_key_override, config.client_secret
+                )
+                storage_encryption_key = derive_jwt_key(
+                    high_entropy_material=jwt_signing_key.decode(),
+                    salt="fastmcp-storage-encryption-key",
+                )
+                client_storage = FernetEncryptionWrapper(
+                    key_value=GCSStore(bucket_name=gcs_bucket, prefix=gcs_prefix),
+                    fernet=Fernet(key=storage_encryption_key),
+                )
+                logger.info(
+                    "OAuth 2.1: Using GCS for FastMCP OAuth proxy client_storage "
+                    "(bucket=%s, prefix=%s, Fernet-encrypted)",
+                    gcs_bucket,
+                    gcs_prefix,
+                )
+            elif use_valkey:
                 try:
                     from key_value.aio.stores.valkey import ValkeyStore
 
@@ -488,6 +536,9 @@ def configure_server_for_http():
                     resource_server_url=config.get_oauth_base_url(),
                     jwt_signing_key=jwt_signing_key,
                 )
+                from auth.account_allowlist import wrap_provider_verify_token
+
+                wrap_provider_verify_token(provider)
                 server.auth = provider
 
                 logger.info("OAuth 2.1 enabled with EXTERNAL provider mode")
@@ -507,7 +558,12 @@ def configure_server_for_http():
                         "OAuth 2.1: restricting DCR client redirect URIs to allowlist: %s",
                         allowed_client_redirect_uris,
                     )
-                provider = GoogleProvider(
+                from auth.account_allowlist import (
+                    build_allowlist_google_provider_class,
+                )
+
+                AllowlistGoogleProvider = build_allowlist_google_provider_class()
+                provider = AllowlistGoogleProvider(
                     client_id=config.client_id,
                     client_secret=config.client_secret,
                     base_url=config.get_oauth_base_url(),

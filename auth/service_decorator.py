@@ -27,14 +27,11 @@ from auth.oauth_config import (
     is_service_account_enabled,
 )
 from core.context import set_fastmcp_session_id
+from auth.account_allowlist import check_account as check_account_allowed
 from auth.scopes import (
     DRIVE_SCOPE,
     DRIVE_READONLY_SCOPE,
     DRIVE_FILE_SCOPE,
-    SHEETS_SCOPE,
-    SHEETS_READONLY_SCOPE,
-    PRESENTATIONS_SCOPE,
-    PRESENTATIONS_READONLY_SCOPE,
     has_required_scopes,
 )
 
@@ -488,9 +485,6 @@ def _remove_user_email_arg_from_docstring(docstring: str) -> str:
 # Service configuration mapping
 SERVICE_CONFIGS = {
     "drive": {"service": "drive", "version": "v3"},
-    "sheets": {"service": "sheets", "version": "v4"},
-    "slides": {"service": "slides", "version": "v1"},
-    "docs": {"service": "docs", "version": "v1"},
 }
 
 
@@ -499,10 +493,6 @@ SCOPE_GROUPS = {
     "drive": DRIVE_SCOPE,
     "drive_read": DRIVE_READONLY_SCOPE,
     "drive_file": DRIVE_FILE_SCOPE,
-    "sheets": SHEETS_SCOPE,
-    "sheets_read": SHEETS_READONLY_SCOPE,
-    "slides": PRESENTATIONS_SCOPE,
-    "slides_read": PRESENTATIONS_READONLY_SCOPE,
 }
 
 
@@ -664,6 +654,12 @@ def require_google_service(
                     args, kwargs, wrapper_sig
                 )
 
+            # Account allowlist: last line of defence before Google
+            # credentials are loaded for this user.
+            check_account_allowed(user_google_email)
+            if authenticated_user:
+                check_account_allowed(authenticated_user)
+
             # Get service configuration from the decorator's arguments
             if service_type not in SERVICE_CONFIGS:
                 raise Exception(f"Unknown service type: {service_type}")
@@ -812,6 +808,10 @@ def require_multiple_services(service_configs: List[Dict[str, Any]]):
                 user_google_email = _extract_oauth20_user_email(
                     args, kwargs, wrapper_sig
                 )
+
+            check_account_allowed(user_google_email)
+            if authenticated_user:
+                check_account_allowed(authenticated_user)
 
             # Log requested user identity for audit visibility.
             services_desc = ", ".join(c["service_type"] for c in service_configs)

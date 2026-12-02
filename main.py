@@ -10,8 +10,9 @@ Two divergences from upstream:
    and reshaped to match Claude.ai's Google Drive connector contract:
    `search_files`, `read_file_content`, `download_file_content`, `create_file`.
    Two new tools (`list_recent_files`, `get_file_metadata`) are added to
-   complete the surface. The remaining 10 original tools are preserved
-   unchanged. See README.md for full details.
+   complete the surface. Sharing tools (manage_drive_access,
+   set_drive_file_permissions) and the Docs/Sheets/Slides editor tools are
+   removed in this fork. See README.md for full details.
 
 2. Mime-aware `create_file` (was `create_drive_file`) auto-detects encoding
    from `mimeType` so binary uploads (xlsx, pptx, pdf, ...) can be passed via
@@ -23,7 +24,7 @@ Run locally:
 or
     uv run main.py        # stdio
 
-Deploy the public Drive surface on Railway with --transport streamable-http.
+Deploy on Google Cloud Run: see docs/cloud-run.md.
 """
 import io
 import argparse
@@ -112,9 +113,6 @@ configure_file_logging()
 
 SERVICE_MODULES = {
     "drive": "gdrive.drive_tools",
-    "sheets": "gsheets.sheets_tools",
-    "slides": "gslides.slides_tools",
-    "docs": "gdocs.docs_tools",
 }
 
 
